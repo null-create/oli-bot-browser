@@ -112,6 +112,16 @@ function mapServerSubAgent(raw: unknown): ServerSubAgent | null {
     todos: rawTodos
       .map(mapTodo)
       .filter((t): t is TodoItem => t !== null),
+    data_sensitivity:
+      typeof record.data_sensitivity === "string"
+        ? record.data_sensitivity
+        : undefined,
+    egress: typeof record.egress === "string" ? record.egress : undefined,
+    egress_withheld: Boolean(record.egress_withheld),
+    redactions:
+      record.redactions && typeof record.redactions === "object"
+        ? (record.redactions as Record<string, number>)
+        : undefined,
   };
 }
 

@@ -1,3 +1,5 @@
+export type PermissionDecision = "once" | "session" | "deny";
+
 export type OliEvent =
   | { type: "connected"; data: Record<string, never> }
   | {
@@ -38,13 +40,35 @@ export type OliEvent =
         estimated: boolean;
       };
     }
+  | {
+      type: "token_count";
+      data: {
+        prompt_tokens: number;
+        completion_tokens: number;
+        total_tokens: number;
+        estimated: boolean;
+        phase: string;
+      };
+    }
   | { type: "error"; data: { message: string } }
   | {
       type: "done";
-      data: { full_text: string; activity?: ServerActivity };
+      data: { full_text: string; activity?: ServerActivity; interrupted?: boolean };
     }
+  | { type: "interrupted"; data: { full_text?: string } }
   | { type: "cleared"; data: Record<string, never> }
   | { type: "session_created"; data: { session: SessionMeta } }
+  | {
+      type: "permission_request";
+      data: {
+        id: string;
+        description: string;
+        options: PermissionDecision[];
+        default: PermissionDecision;
+        timeout: number;
+      };
+    }
+  | { type: "permission_timeout"; data: { id: string } }
   | {
       type: "sub_agent_started";
       data: {
@@ -52,6 +76,8 @@ export type OliEvent =
         agent_name: string;
         pool_name: string;
         task: string;
+        data_sensitivity?: string;
+        egress?: string;
       };
     }
   | {
@@ -71,11 +97,21 @@ export type OliEvent =
         status: "done" | "error";
         full_text: string;
         todos?: TodoItem[];
+        data_sensitivity?: string;
+        egress?: string;
+        egress_withheld?: boolean;
+        redactions?: Record<string, number>;
       };
     }
   | {
       type: "todo";
-      data: { todos: TodoItem[]; task_id?: string; agent_name?: string };
+      data: {
+        todos: TodoItem[];
+        task_id?: string;
+        agent_name?: string;
+        data_sensitivity?: string;
+        egress?: string;
+      };
     };
 
 export type OliView =
@@ -128,6 +164,7 @@ export type MCPServerConfig = {
   args: string[];
   env: Record<string, string> | null;
   url: string;
+  api_token?: string | null;
 };
 
 export type PendingAttachment = {
@@ -154,6 +191,7 @@ export type ChatMessage = {
   toolCallId?: string;
   /** Raw turn activity attached by the server to the message closing a turn. */
   serverActivity?: ServerActivity;
+  interrupted?: boolean;
 };
 
 export type ChatLine = {
@@ -163,6 +201,7 @@ export type ChatLine = {
   timestamp: number;
   attachments?: PendingAttachment[];
   activity?: TurnActivity;
+  interrupted?: boolean;
 };
 
 export type ToolCall = {
@@ -208,6 +247,10 @@ export type ServerSubAgent = {
   text: string;
   tool_calls: ServerToolCall[];
   todos: TodoItem[];
+  data_sensitivity?: string;
+  egress?: string;
+  egress_withheld?: boolean;
+  redactions?: Record<string, number>;
 };
 
 /** Everything that happened during a turn, as recorded by the server. */
@@ -239,6 +282,10 @@ export type SubAgentRun = {
   messages: ChatMessage[];
   toolCalls: ToolCall[];
   todos?: TodoItem[];
+  dataSensitivity?: string;
+  egress?: string;
+  egressWithheld?: boolean;
+  redactions?: Record<string, number>;
 };
 
 export type TodoItem = {
@@ -335,8 +382,14 @@ export type OliConfig = {
   model_filters: string;
   truncation_max_chars_small: number;
   truncation_max_chars_large: number;
+  max_write_chars: number;
   dry_run: boolean;
   offline_mode: boolean;
+  egress_trusted_hosts: string;
+  egress_redactors: string;
+  egress_max_chars: number;
+  egress_scan_max_chars: number;
+  egress_audit_enabled: boolean;
   use_oauth: boolean;
   use_agent_pool: boolean;
   agent_pool_size: number;
@@ -349,6 +402,8 @@ export type OliConfig = {
   api_port: number;
   api_profile: string;
   api_mode: string;
+  api_permission_mode: "prompt" | "auto";
+  api_permission_timeout: number;
   default_profile: string;
   session_auto_save: boolean;
   session_resume_prompt: boolean;
@@ -399,8 +454,14 @@ export const INITIAL_CONFIG: OliConfig = {
   model_filters: "",
   truncation_max_chars_small: 4000,
   truncation_max_chars_large: 100000,
+  max_write_chars: 100000,
   dry_run: false,
   offline_mode: true,
+  egress_trusted_hosts: "",
+  egress_redactors: "secrets,pii,paths",
+  egress_max_chars: 4000,
+  egress_scan_max_chars: 2000000,
+  egress_audit_enabled: true,
   use_oauth: false,
   use_agent_pool: false,
   agent_pool_size: 5,
@@ -413,6 +474,8 @@ export const INITIAL_CONFIG: OliConfig = {
   api_port: 9734,
   api_profile: "default",
   api_mode: "agent",
+  api_permission_mode: "prompt",
+  api_permission_timeout: 120.0,
   default_profile: "default",
   session_auto_save: true,
   session_resume_prompt: true,

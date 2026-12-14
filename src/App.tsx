@@ -9,6 +9,7 @@ import { Sidebar } from "./components/Sidebar";
 import { SidebarResizer } from "./components/SidebarResizer";
 import { ChatPanel } from "./components/ChatPanel";
 import { ChatInput } from "./components/ChatInput";
+import { PermissionPrompt } from "./components/PermissionPrompt";
 import { SessionList } from "./components/SessionList";
 import { ConfigPage } from "./components/ConfigPage";
 import { SubAgentView } from "./components/SubAgentView";
@@ -111,6 +112,7 @@ function AppShell() {
         )}
         <MainView />
       </div>
+      <PermissionPrompt />
       <StatusBar />
     </div>
   );

@@ -21,7 +21,7 @@ import {
   ParsedCommand,
   WORKSPACE_COMMAND,
 } from "../lib/commands";
-import { SendHorizonal, Trash2, Plus, FileText, X } from "lucide-react";
+import { SendHorizonal, Trash2, Plus, FileText, X, Square } from "lucide-react";
 
 const MAX_INPUT_HEIGHT = 160;
 
@@ -34,6 +34,7 @@ export function ChatInput({ onClear }: { onClear: () => void }) {
   const {
     sendMessage,
     isGenerating,
+    interruptTurn,
     workspace,
     setWorkspace,
     unsetWorkspace,
@@ -425,17 +426,23 @@ export function ChatInput({ onClear }: { onClear: () => void }) {
             disabled={isGenerating}
           />
         </div>
-        {(value.trim() || attachments.length > 0) && (
+        {isGenerating ? (
+          <button
+            onClick={interruptTurn}
+            className="mb-0.5 -m-1 p-1 text-oli-danger hover:text-oli-warn"
+            title="Interrupt the current turn"
+          >
+            <Square size={14} fill="currentColor" />
+          </button>
+        ) : (value.trim() || attachments.length > 0) ? (
           <button
             onClick={submit}
-            disabled={isGenerating}
-            className="mb-0.5 -m-1 p-1 text-oli-accent hover:text-oli-accent-bright disabled:text-oli-muted"
+            className="mb-0.5 -m-1 p-1 text-oli-accent hover:text-oli-accent-bright"
             title="Send"
           >
             <SendHorizonal size={16} />
           </button>
-        )}
-        {!value.trim() && attachments.length === 0 && (
+        ) : (
           <button
             onClick={onClear}
             className="mb-0.5 -m-1 p-1 text-oli-muted hover:text-oli-danger"

@@ -167,6 +167,41 @@ export const FIELDS: Field[] = [
     type: "number",
     group: "Agent",
   },
+  {
+    key: "max_write_chars",
+    label: "max write chars",
+    type: "number",
+    group: "Agent",
+  },
+
+  {
+    key: "egress_trusted_hosts",
+    label: "trusted hosts",
+    group: "Egress",
+  },
+  {
+    key: "egress_redactors",
+    label: "redactors",
+    group: "Egress",
+  },
+  {
+    key: "egress_max_chars",
+    label: "max chars",
+    type: "number",
+    group: "Egress",
+  },
+  {
+    key: "egress_scan_max_chars",
+    label: "scan max chars",
+    type: "number",
+    group: "Egress",
+  },
+  {
+    key: "egress_audit_enabled",
+    label: "audit enabled",
+    type: "toggle",
+    group: "Egress",
+  },
 
   {
     key: "use_oauth",
@@ -233,6 +268,17 @@ export const FIELDS: Field[] = [
   { key: "api_port", label: "api port", type: "number", group: "API Server" },
   { key: "api_profile", label: "api profile", group: "API Server" },
   { key: "api_mode", label: "api mode", group: "API Server" },
+  {
+    key: "api_permission_mode",
+    label: "permission mode",
+    group: "API Server",
+  },
+  {
+    key: "api_permission_timeout",
+    label: "permission timeout",
+    type: "number",
+    group: "API Server",
+  },
 
   {
     key: "default_profile",

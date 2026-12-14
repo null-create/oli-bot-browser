@@ -42,6 +42,25 @@ function RunCard({ run }: { run: SubAgentRun }) {
       </button>
       {open && (
         <div className="border-t border-oli-line px-3 py-2">
+          {(run.dataSensitivity || run.egress || run.egressWithheld) && (
+            <div className="mb-2 flex flex-wrap items-center gap-1.5 text-[10px] text-oli-muted">
+              {run.dataSensitivity && (
+                <span className="border border-oli-line px-1">
+                  sensitivity: {run.dataSensitivity}
+                </span>
+              )}
+              {run.egress && (
+                <span className="border border-oli-line px-1">
+                  egress: {run.egress}
+                </span>
+              )}
+              {run.egressWithheld && (
+                <span className="border border-oli-warn px-1 text-oli-warn">
+                  withheld
+                </span>
+              )}
+            </div>
+          )}
           {run.toolCalls.length > 0 && (
             <div className="mb-2">
               <div className="mb-1 text-[11px] font-bold text-oli-accent-dim">

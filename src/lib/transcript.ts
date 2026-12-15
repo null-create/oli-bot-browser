@@ -214,6 +214,10 @@ export function collectSubAgents(messages: ChatMessage[]): SubAgentRun[] {
           elapsed: call.elapsed,
         })),
         todos: run.todos,
+        dataSensitivity: run.data_sensitivity,
+        egress: run.egress,
+        egressWithheld: run.egress_withheld,
+        redactions: run.redactions,
       });
     }
   }

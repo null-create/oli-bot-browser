@@ -79,18 +79,23 @@ src/
 
 - **Events:** All wire frames are the `OliEvent` union in `src/types.ts`
   (`connected`, `text_chunk`, `thinking`, `tool_call_executing`,
-  `tool_call_result`, `assistant_response`, `usage`, `error`, `done`, `cleared`,
-  `sub_agent_started`/`progress`/`completed`, `todo`). Add or change event shapes
-  here first. Sub-agent activity reuses the same frame shape with
-  `task_id`/`agent_name` attached so the client demuxes by run.
+  `tool_call_result`, `assistant_response`, `token_count`, `usage`, `error`,
+  `interrupted`, `done`, `cleared`, `session_created`, `permission_request`,
+  `permission_timeout`, `sub_agent_started`/`progress`/`completed`, `todo`). Add
+  or change event shapes here first. Sub-agent activity reuses the same frame
+  shape with `task_id`/`agent_name` attached so the client demuxes by run;
+  `permission_request` blocks the turn until the browser answers with a
+  `permission_response` action.
 - **State flow:** All app state lives in `AppContext.tsx` and is driven by a
   reducer that processes WebSocket events. UI components are mostly
   presentational and read from context. Route new events through the reducer;
   don't add ad-hoc setState for server data.
 - **Connection:** `useOliSocket.ts` owns the client → `window.location.host`,
   with fallback to `localhost:9734`. It auto-reconnects with exponential backoff
-  (1s → 15s cap). Client sends `{"content": "..."}` for a turn or
-  `{"action": "clear"}` to reset server-side history.
+  (1s → 15s cap). Client sends `{"content": "..."}` for a turn,
+  `{"action": "clear"}` to reset server-side history,
+  `{"action": "interrupt"}` to cancel an in-flight turn, and
+  `{"action": "permission_response"}` to answer a permission prompt.
 **Persistence:** Sessions persist server-side on `oli-server`. The browser
   creates a fresh session on load and per new-session, via REST
   `GET /v1/sessions` / `POST /v1/sessions` (see `src/lib/sessions.ts`); each turn

@@ -10,6 +10,7 @@ type Draft = {
   args: string;
   env: string;
   url: string;
+  apiToken: string;
 };
 
 function toDraft(cfg?: MCPServerConfig): Draft {
@@ -21,6 +22,7 @@ function toDraft(cfg?: MCPServerConfig): Draft {
       args: "",
       env: "",
       url: "",
+      apiToken: "",
     };
   return {
     name: cfg.name,
@@ -31,6 +33,7 @@ function toDraft(cfg?: MCPServerConfig): Draft {
       .map(([k, v]) => `${k}=${v}`)
       .join(" "),
     url: cfg.url ?? "",
+    apiToken: cfg.api_token ?? "",
   };
 }
 
@@ -112,6 +115,7 @@ export function MCPPage() {
           ? parseEnv(draft.env)
           : null,
       url: draft.url.trim(),
+      api_token: draft.apiToken.trim() || null,
     };
     const ok = editing
       ? await updateMcpServer(editing, cfg)
@@ -263,6 +267,20 @@ export function MCPPage() {
                   }}
                   className="mb-3 w-full border border-oli-line bg-oli-bg px-2 py-1 text-xs text-oli-fg focus:border-oli-accent focus:outline-none"
                   placeholder="http://localhost:3000/mcp"
+                />
+
+                <label className="mb-1 block text-xs text-oli-muted">
+                  api token (optional)
+                </label>
+                <input
+                  type="password"
+                  value={draft.apiToken}
+                  onChange={(e) => {
+                    setSaved(false);
+                    setDraft({ ...draft, apiToken: e.target.value });
+                  }}
+                  className="mb-3 w-full border border-oli-line bg-oli-bg px-2 py-1 text-xs text-oli-fg focus:border-oli-accent focus:outline-none"
+                  placeholder="bearer token"
                 />
               </>
             ) : (

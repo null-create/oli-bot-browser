@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { OliEvent } from "../types";
+import { OliEvent, PermissionDecision } from "../types";
 
 export type WsStatus = "connecting" | "connected" | "disconnected";
 
@@ -13,7 +13,9 @@ function defaultWsUrl(): string {
  * Manages the WebSocket connection to the oli API server's `/v1/chat`
  * endpoint. Incoming typed JSON frames are dispatched to `onEvent`. Sending a
  * user turn is `.send({content})`; history reset is `.send({action:"clear"})`.
- * Automatically reconnects with backoff when the socket drops.
+ * The backend also accepts `interrupt` and `permission_response` actions,
+ * exposed as dedicated helpers. Automatically reconnects with backoff when
+ * the socket drops.
  */
 export function useOliSocket(onEvent: (ev: OliEvent) => void) {
   const [status, setStatus] = useState<WsStatus>("connecting");
@@ -85,5 +87,13 @@ export function useOliSocket(onEvent: (ev: OliEvent) => void) {
     [send],
   );
 
-  return { status, send, clear };
+  const interrupt = useCallback(() => send({ action: "interrupt" }), [send]);
+
+  const respondPermission = useCallback(
+    (id: string, decision: PermissionDecision) =>
+      send({ action: "permission_response", id, decision }),
+    [send],
+  );
+
+  return { status, send, clear, interrupt, respondPermission };
 }

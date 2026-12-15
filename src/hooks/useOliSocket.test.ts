@@ -86,6 +86,18 @@ describe("useOliSocket", () => {
     act(() => result.current.clear());
     expect(ws.sent[2]).toBe(JSON.stringify({ action: "clear" }));
 
+    act(() => result.current.interrupt());
+    expect(ws.sent[3]).toBe(JSON.stringify({ action: "interrupt" }));
+
+    act(() => result.current.respondPermission("perm-1", "session"));
+    expect(ws.sent[4]).toBe(
+      JSON.stringify({
+        action: "permission_response",
+        id: "perm-1",
+        decision: "session",
+      }),
+    );
+
     unmount();
   });
 

@@ -34,6 +34,7 @@ import {
   OliEvent,
   OliView,
   PendingAttachment,
+  PermissionDecision,
   ProfileInfo,
   Session,
   SubAgentRun,
@@ -70,6 +71,7 @@ type AppState = {
   currentSessionId: string;
   subAgents: SubAgentRun[];
   todos: TodoItem[];
+  pendingPermission: PendingPermission | null;
   usage: {
     prompt_tokens: number;
     completion_tokens: number;
@@ -92,6 +94,8 @@ type AppState = {
   collapseThinking: (open: boolean) => void;
   setView: (view: OliView) => void;
   sendMessage: (text: string, attachments?: PendingAttachment[]) => void;
+  interruptTurn: () => void;
+  respondPermission: (decision: PermissionDecision) => void;
   clearChat: () => void;
   newSession: () => void;
   switchSession: (id: string) => void;
@@ -101,6 +105,8 @@ type AppState = {
   saveConfig: (cfg: OliConfig) => Promise<boolean>;
   resetUsage: () => void;
 };
+
+type PendingPermission = Extract<OliEvent, { type: "permission_request" }>["data"];
 
 const AppContext = createContext<AppState | null>(null);
 
@@ -136,6 +142,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isGenerating, setIsGenerating] = useState(false);
   const [subAgents, setSubAgents] = useState<SubAgentRun[]>([]);
   const [todos, setTodos] = useState<TodoItem[]>([]);
+  const [pendingPermission, setPendingPermission] =
+    useState<PendingPermission | null>(null);
   const [mcpServers, setMcpServers] = useState<MCPServerConfig[]>([]);
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -166,7 +174,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const commitAssistantLine = useCallback(
-    (content: string, activity?: TurnActivity) => {
+    (content: string, activity?: TurnActivity, interrupted?: boolean) => {
       if (!content) return;
       const line: ChatLine = {
         id: makeId(),
@@ -174,6 +182,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         content,
         timestamp: now(),
         activity,
+        interrupted,
       };
       setMessages((m) => [...m, line]);
       const sid = currentSessionIdRef.current;
@@ -340,7 +349,25 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
         return;
       }
+      case "token_count": {
+        return;
+      }
+      case "permission_request": {
+        setPendingPermission(ev.data);
+        return;
+      }
+      case "permission_timeout": {
+        setPendingPermission((prev) =>
+          prev?.id === ev.data.id ? null : prev,
+        );
+        return;
+      }
+      case "interrupted": {
+        setPendingPermission(null);
+        return;
+      }
       case "error": {
+        setPendingPermission(null);
         setMessages((m) => [
           ...m,
           {
@@ -356,6 +383,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       case "done": {
+        setPendingPermission(null);
         const segments = liveSegmentsRef.current;
         const texts = collectText(segments);
         if (texts.length === 0 && ev.data.full_text) {
@@ -387,6 +415,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           commitAssistantLine(
             text,
             index === texts.length - 1 ? activity : undefined,
+            index === texts.length - 1 ? ev.data.interrupted : undefined,
           );
         });
         clearLive();
@@ -411,6 +440,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       case "cleared": {
+        setPendingPermission(null);
         setMessages([]);
         clearLive();
         setUsage({ prompt_tokens: 0, completion_tokens: 0, estimated: false });
@@ -441,6 +471,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
             activity: "queued",
             messages: [],
             toolCalls: [],
+            dataSensitivity: ev.data.data_sensitivity,
+            egress: ev.data.egress,
           },
         ]);
         return;
@@ -457,16 +489,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       case "sub_agent_completed": {
         setSubAgents((prev) =>
-          prev.map((r) =>
-            r.task_id === ev.data.task_id
-              ? {
-                  ...r,
-                  status: ev.data.status,
-                  activity: ev.data.status,
-                  ...(ev.data.todos ? { todos: ev.data.todos } : {}),
-                }
-              : r,
-          ),
+          prev.map((r) => {
+            if (r.task_id !== ev.data.task_id) return r;
+            const messages = r.messages.some((m) => m.role === "assistant")
+              ? r.messages
+              : ev.data.full_text
+                ? [
+                    ...r.messages,
+                    {
+                      id: makeId(),
+                      role: "assistant" as const,
+                      content: ev.data.full_text,
+                      timestamp: now(),
+                      subAgentId: r.task_id,
+                      agentName: r.agent_name,
+                    },
+                  ]
+                : r.messages;
+            return {
+              ...r,
+              status: ev.data.status,
+              activity: ev.data.status,
+              messages,
+              ...(ev.data.todos ? { todos: ev.data.todos } : {}),
+              ...(ev.data.data_sensitivity
+                ? { dataSensitivity: ev.data.data_sensitivity }
+                : {}),
+              ...(ev.data.egress ? { egress: ev.data.egress } : {}),
+              egressWithheld: ev.data.egress_withheld ?? false,
+              ...(ev.data.redactions
+                ? { redactions: ev.data.redactions }
+                : {}),
+            };
+          }),
         );
         return;
       }
@@ -488,7 +543,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [updateSegments, clearLive, commitAssistantLine]);
 
-  const { status, send, clear } = useOliSocket(handleEvent);
+  const { status, send, clear, interrupt, respondPermission: sendPermission } =
+    useOliSocket(handleEvent);
+
+  const interruptTurn = useCallback(() => {
+    setPendingPermission(null);
+    interrupt();
+  }, [interrupt]);
+
+  const respondPermission = useCallback(
+    (decision: PermissionDecision) => {
+      const id = pendingPermission?.id;
+      setPendingPermission(null);
+      if (id) sendPermission(id, decision);
+    },
+    [pendingPermission, sendPermission],
+  );
 
   const sendMessage = useCallback(
     (text: string, attachments: PendingAttachment[] = []) => {
@@ -528,6 +598,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           console.error("Failed to auto-name session", e),
         );
       clearLive();
+      setPendingPermission(null);
       activeToolIds.current = [];
       turnStartedAtRef.current = now();
       setIsGenerating(true);
@@ -542,6 +613,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearChat = useCallback(() => {
     setMessages([]);
+    setPendingPermission(null);
     clearLive();
     setUsage({ prompt_tokens: 0, completion_tokens: 0, estimated: false });
     activeToolIds.current = [];
@@ -591,6 +663,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSessions((prev) => [fresh, ...prev]);
       setCurrentSessionId(fresh.id);
       setMessages([]);
+      setPendingPermission(null);
       clearLive();
       setUsage({ prompt_tokens: 0, completion_tokens: 0, estimated: false });
       setTodos([]);
@@ -604,6 +677,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const switchSession = useCallback(async (id: string) => {
     setCurrentSessionId(id);
     setMessages([]);
+    setPendingPermission(null);
     clearLive();
     setUsage({ prompt_tokens: 0, completion_tokens: 0, estimated: false });
     activeToolIds.current = [];
@@ -648,6 +722,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         setCurrentSessionId(next.id);
         setMessages(sessionLines(next));
+        setPendingPermission(null);
         setTodos(next.todos ?? []);
         setSubAgents(collectSubAgents(next.messages));
         clearLive();
@@ -864,6 +939,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       currentSessionId,
       subAgents,
       todos,
+      pendingPermission,
       usage,
       config,
       mcpServers,
@@ -882,6 +958,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       collapseThinking: setThinkingOpen,
       setView,
       sendMessage,
+      interruptTurn,
+      respondPermission,
       clearChat,
       newSession,
       switchSession,
@@ -902,6 +980,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       currentSessionId,
       subAgents,
       todos,
+      pendingPermission,
       usage,
       config,
       mcpServers,
@@ -918,6 +997,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       updateMcpServer,
       removeMcpServer,
       sendMessage,
+      interruptTurn,
+      respondPermission,
       clearChat,
       newSession,
       switchSession,

@@ -57,6 +57,9 @@ export function MessageBubble({
           <span className="text-oli-accent-dim">
             [ {fmtTime(message.timestamp)} ]
           </span>
+          {message.interrupted && (
+            <span className="text-oli-warn">[interrupted]</span>
+          )}
         </div>
         {message.attachments && message.attachments.length > 0 && (
           <div className="mt-1 flex flex-wrap gap-1.5">
